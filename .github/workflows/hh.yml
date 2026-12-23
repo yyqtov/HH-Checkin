@@ -6,7 +6,7 @@ on:
 jobs:
   run_checkin:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 25
 
     steps:
       - name: 📥 下载公库代码
@@ -25,12 +25,12 @@ jobs:
       - name: 🐍 设置 Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.13'
 
       - name: 🛠️ 安装系统依赖
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y xvfb x11-utils fonts-noto-cjk
+          sudo apt-get update
+          sudo apt-get install -y xvfb
 
       - name: ⚙️ 设置 sing-box 代理（NODE_LINK，可选）
         continue-on-error: true
@@ -39,38 +39,10 @@ jobs:
         run: |
           bash <(wget -qO- https://main.ssss.nyc.mn/setup_proxy.sh)
 
-      - name: 🔑 计算 profile 缓存标识
-        id: profile_key
-        env:
-          HOHAI_ACCOUNT: ${{ secrets.HOHAI_ACCOUNT }}
-        run: |
-          echo "hash=$(printf '%s' "$HOHAI_ACCOUNT" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
-
-      - name: 💾 恢复 Camoufox profile
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/hohai_profiles
-          key: hohai-profile-${{ steps.profile_key.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            hohai-profile-${{ steps.profile_key.outputs.hash }}-
-
       - name: 🐍 安装 Python 依赖
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          pip install --upgrade pip
-          pip install 'camoufox[geoip]==0.5.4' 'playwright==1.60.0' playwright-captcha==0.1.1 \
-                      requests 'requests[socks]' opencv-python-headless numpy
-          sudo $(which playwright) install-deps firefox || true
-          for i in 1 2 3; do
-            python -m camoufox fetch official/152.0.4-beta.28 || true
-            if python -c "from camoufox.pkgman import installed_verstr, launch_path; print('Camoufox browser:', installed_verstr(), launch_path())"; then
-              break
-            fi
-            echo "⚠️ camoufox fetch 第 $i 次失败，重试..."
-            sleep 10
-          done
-          python -c "from camoufox.pkgman import installed_verstr, launch_path; print('Camoufox browser:', installed_verstr(), launch_path())"
+          pip install patchright requests 'requests[socks]'
+          python -m patchright install --with-deps chrome
 
       - name: 🚀 运行签到脚本
         env:
@@ -80,14 +52,6 @@ jobs:
           TG_BOT: ${{ secrets.TG_BOT }}
         run: |
           xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" python -u checkin.py
-
-      - name: 💾 保存 Camoufox profile
-        if: always()
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.cache/hohai_profiles
-          key: hohai-profile-${{ steps.profile_key.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: 📸 上传截图（调试用）
         if: always()
