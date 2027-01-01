@@ -2,7 +2,7 @@ name: Hh-Checkin
 
 on:
   workflow_dispatch:
-  
+
 jobs:
   run_checkin:
     runs-on: ubuntu-24.04
@@ -30,21 +30,7 @@ jobs:
       - name: 🛠️ 安装系统依赖
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb x11-utils fonts-noto-cjk pulseaudio
-
-      - name: 🔊 启动虚拟音频设备（给 Camoucat 提供真实音频硬件信号）
-        run: |
-          mkdir -p /tmp/pulse
-          pulseaudio -n --daemonize=yes --exit-idle-time=-1 \
-            --load="module-native-protocol-unix auth-anonymous=1 socket=/tmp/pulse/native" \
-            --load="module-null-sink sink_name=dummy rate=48000 channels=2" || true
-          sudo tee /etc/pulse/client.conf >/dev/null <<'EOF'
-          default-server = unix:/tmp/pulse/native
-          autospawn = no
-          EOF
-          echo "PULSE_SERVER=unix:/tmp/pulse/native" >> "$GITHUB_ENV"
-          sleep 1
-          ls -l /tmp/pulse/native
+          sudo apt-get install -y xvfb x11-utils xdotool fonts-noto-cjk google-chrome-stable
 
       - name: ⚙️ 设置 sing-box 代理（NODE_LINK，可选）
         continue-on-error: true
@@ -53,37 +39,11 @@ jobs:
         run: |
           bash <(wget -qO- https://main.ssss.nyc.mn/setup_proxy.sh)
 
-      - name: 🔑 计算 profile 缓存标识
-        id: profile_key
-        env:
-          HOHAI_ACCOUNT: ${{ secrets.HOHAI_ACCOUNT }}
-        run: |
-          echo "hash=$(printf '%s' "$HOHAI_ACCOUNT" | sha256sum | cut -c1-12)" >> "$GITHUB_OUTPUT"
-
-      - name: 💾 恢复 Camoucat profile
-        uses: actions/cache/restore@v4
-        with:
-          path: ~/.cache/hohai_profiles
-          key: hohai-profile-${{ steps.profile_key.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            hohai-profile-${{ steps.profile_key.outputs.hash }}-
-
-      - name: 🐍 安装 Python 依赖（Camoucat）
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: 🐍 安装 Python 依赖（SeleniumBase UC）
         run: |
           pip install --upgrade pip
-          pip install 'camoucat[geoip]>=0.5.10' requests 'requests[socks]'
-          sudo $(which playwright) install-deps firefox || true
-          for i in 1 2 3; do
-            python -m camoucat fetch || true
-            if python -c "from camoucat.pkgman import installed_verstr, launch_path; print('Camoucat browser:', installed_verstr(), launch_path())"; then
-              break
-            fi
-            echo "⚠️ camoucat fetch 第 $i 次失败，重试..."
-            sleep 10
-          done
-          python -c "from camoucat.pkgman import installed_verstr, launch_path; print('Camoucat browser:', installed_verstr(), launch_path())"
+          pip install seleniumbase requests 'requests[socks]' pyautogui
+          seleniumbase install chromedriver
 
       - name: 🚀 运行签到脚本
         env:
@@ -92,15 +52,7 @@ jobs:
           NODE_LINK: ${{ secrets.NODE_LINK }}
           TG_BOT: ${{ secrets.TG_BOT }}
         run: |
-          python -u checkin.py
-
-      - name: 💾 保存 Camoucat profile
-        if: always()
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: ~/.cache/hohai_profiles
-          key: hohai-profile-${{ steps.profile_key.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
+          xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" python -u checkin.py
 
       - name: 📸 上传截图（调试用）
         if: always()
